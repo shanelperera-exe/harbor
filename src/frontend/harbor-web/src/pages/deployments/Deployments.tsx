@@ -305,12 +305,12 @@ export default function Deployments() {
         {/* Deploys List */}
         <div>
           {loading ? (
-            <div className="py-12 flex flex-col items-center gap-3 text-gray-500">
+            <div data-testid="deployments-loading" className="py-12 flex flex-col items-center gap-3 text-gray-500">
               <Loader2 className="w-6 h-6 animate-spin" />
               <span className="text-sm">Loading deployments…</span>
             </div>
           ) : filteredHistory.length === 0 ? (
-            <div className="py-12 text-center text-gray-500 dark:text-[#6b6b6b]">
+            <div data-testid="deployments-empty" className="py-12 text-center text-gray-500 dark:text-[#6b6b6b]">
               {search || projectId || environment || status ? (
                 <div className="space-y-1">
                   <div className="text-sm font-medium text-gray-700 dark:text-[#8f8f8f]">No matches found</div>
@@ -342,7 +342,7 @@ export default function Deployments() {
 
               {paginatedDeployments.map((deploy, index) => {
                 const mappedStatus = mapDeployStatus(deploy.status);
-                const projId = projects.find(p => p.name === deploy.projectName)?.id;
+                const projId = deploy.projectId ?? projects.find(p => p.name === deploy.projectName)?.id;
                 
                 return (
                   <div 

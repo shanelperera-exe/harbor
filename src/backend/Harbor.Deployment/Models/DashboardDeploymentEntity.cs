@@ -2,5 +2,5 @@ namespace Harbor.Deployment.Models;
 
 public class DashboardDeploymentEntity : DeploymentEntity
 {
-    public int ProjectId { get; set; }
+    public new int ProjectId { get; set; }
 }

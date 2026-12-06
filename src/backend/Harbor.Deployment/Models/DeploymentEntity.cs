@@ -5,6 +5,7 @@ public class DeploymentEntity
     public int Id { get; init; }
     public string PublicId { get; init; } = string.Empty;
     public int ServiceId { get; init; }
+    public int? ProjectId { get; set; }
     public int OwnerId { get; init; }
     public string Environment { get; init; } = string.Empty;
     public string Version { get; init; } = string.Empty;

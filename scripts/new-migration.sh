@@ -11,7 +11,7 @@
 #   ./scripts/new-migration.sh deployment AddLogsTable
 #   ./scripts/new-migration.sh environment AddSecretsTable
 #
-# Supported services: authentication, project, deployment, environment
+# Supported services: authentication, project, deployment, environment, reporting
 # =============================================================================
 
 set -euo pipefail
@@ -22,7 +22,7 @@ set -euo pipefail
 if [[ $# -lt 2 ]]; then
   echo "Usage: $0 <service> <description>"
   echo ""
-  echo "  Services: authentication | project | deployment | environment"
+  echo "  Services: authentication | project | deployment | environment | reporting"
   echo ""
   echo "  Examples:"
   echo "    $0 project AddBranchColumn"
@@ -41,6 +41,7 @@ declare -A SERVICE_MAP=(
   [project]="src/backend/Harbor.Project"
   [deployment]="src/backend/Harbor.Deployment"
   [environment]="src/backend/Harbor.Environment"
+  [reporting]="src/backend/Harbor.Reporting"
 )
 
 if [[ -z "${SERVICE_MAP[$SERVICE]+x}" ]]; then

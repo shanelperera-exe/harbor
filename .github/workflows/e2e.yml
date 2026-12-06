@@ -283,15 +283,21 @@ jobs:
       - name: Start frontend dev server
         working-directory: src/frontend
         run: |
-          VITE_API_BASE_URL=http://localhost:5053/api npm run dev -- --port 5173 > /tmp/harbor-logs/frontend.log 2>&1 &
+          VITE_API_BASE_URL=http://localhost:5053/api npm run dev -w harbor-web -- --port 5173 --host 127.0.0.1 > /tmp/harbor-logs/frontend.log 2>&1 &
 
           for i in $(seq 1 30); do
             if curl -sf -o /dev/null "http://localhost:5173/"; then
               echo "✓ Frontend is ready after ${i}s"
               curl -sf "http://localhost:5173/src/main.tsx" > /dev/null || true
+              curl -sf "http://localhost:5173/src/pages/home/Home.tsx" > /dev/null || true
               curl -sf "http://localhost:5173/src/pages/auth/Login.tsx" > /dev/null || true
               curl -sf "http://localhost:5173/src/pages/auth/CreateAccount.tsx" > /dev/null || true
+              curl -sf "http://localhost:5173/src/pages/dashboard/Dashboard.tsx" > /dev/null || true
+              curl -sf "http://localhost:5173/src/pages/projects/Projects.tsx" > /dev/null || true
+              curl -sf "http://localhost:5173/src/pages/environments/Environments.tsx" > /dev/null || true
+              curl -sf "http://localhost:5173/src/pages/settings/AccountSettings.tsx" > /dev/null || true
               curl -sf "http://localhost:5173/src/pages/deployments/Deployments.tsx" > /dev/null || true
+              curl -sf "http://localhost:5173/src/pages/services/DeploymentDetails.tsx" > /dev/null || true
               curl -sf "http://localhost:5173/src/components/ui/FilterDropdown.tsx" > /dev/null || true
               # Pre-warm the Reports and Project Environment routes for E2E tests
               curl -sf "http://localhost:5173/src/pages/reports/DeploymentReport.tsx" > /dev/null || true
@@ -313,9 +319,6 @@ jobs:
             fi
             exit 1
           fi
-
-      - name: Install postgresql-client
-        run: sudo apt-get install -y --no-install-recommends postgresql-client
 
       - name: Seed deployment test data
         run: |

@@ -30,11 +30,13 @@ export default function EnvironmentSettings() {
       setIsLoading(false);
       return;
     }
+    let cancelled = false;
     Promise.all([
       getProject(projectId),
       getEnvironments(projectId),
     ])
       .then(([foundProject, envs]) => {
+        if (cancelled) return;
         if (foundProject) setProject(foundProject);
         const foundEnv = envs.find(e => e.publicId === envIdStr || String(e.id) === envIdStr);
         if (foundEnv) {
@@ -42,7 +44,10 @@ export default function EnvironmentSettings() {
           setName(foundEnv.name);
         }
       })
-      .finally(() => setIsLoading(false));
+      .finally(() => {
+        if (!cancelled) setIsLoading(false);
+      });
+    return () => { cancelled = true; };
   }, [projectId, envIdStr]);
 
   useEffect(() => {

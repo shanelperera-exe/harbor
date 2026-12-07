@@ -8,7 +8,7 @@
   "scripts": {
     "dev": "npx concurrently \"npm run dev -w harbor-web\" \"npm run dev --prefix harbor-admin -- --port 5174\"",
     "build": "npm run build --workspaces",
-    "test": "npm test -w harbor-web"
+    "test": "npm test -w harbor-web && npm test -w harbor-admin"
   },
   "devDependencies": {
     "concurrently": "^8.2.2"

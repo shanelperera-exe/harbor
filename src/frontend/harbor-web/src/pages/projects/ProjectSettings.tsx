@@ -38,12 +38,14 @@ export default function ProjectSettings() {
       setIsLoading(false);
       return;
     }
+    let cancelled = false;
     Promise.all([
       getProject(projectId),
       getEnvironments(projectId),
       getServices(projectId),
     ])
       .then(([found, envs, svcs]) => {
+        if (cancelled) return;
         if (found) {
           setProject(found);
           setName(found.name);
@@ -52,7 +54,10 @@ export default function ProjectSettings() {
         setEnvironments(envs);
         setServices(svcs);
       })
-      .finally(() => setIsLoading(false));
+      .finally(() => {
+        if (!cancelled) setIsLoading(false);
+      });
+    return () => { cancelled = true; };
   }, [projectId]);
 
   useEffect(() => {

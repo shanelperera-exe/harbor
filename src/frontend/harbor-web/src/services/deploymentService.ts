@@ -7,6 +7,7 @@ export interface Deployment {
   publicId?: string;
   hash?: string;
   serviceId?: number | string;
+  projectId?: number | null;
   environment: string;
   version: string;
   commitSha?: string | null;

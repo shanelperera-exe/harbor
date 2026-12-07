@@ -40,15 +40,22 @@ export default function ProjectEnvironments() {
       return; 
     }
     
+    let cancelled = false;
     Promise.all([getProject(projectId), getEnvironments(projectId), getServices(projectId)])
       .then(([loadedProject, loadedEnvironments, loadedServices]) => {
+        if (cancelled) return;
         if (!loadedProject) throw new Error('Project not found.');
         setProject(loadedProject);
         setEnvironments(loadedEnvironments);
         setServices(loadedServices);
       })
-      .catch(err => console.error(err))
-      .finally(() => setLoading(false));
+      .catch(err => {
+        if (!cancelled) console.error(err);
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => { cancelled = true; };
   }, [projectId]);
 
   const [isAddEnvironmentModalOpen, setIsAddEnvironmentModalOpen] = useState(false);

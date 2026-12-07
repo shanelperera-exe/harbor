@@ -33,11 +33,14 @@ export default function EnvironmentConfiguration() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [saveCount, setSaveCount] = useState(0);
 
   useEffect(() => {
     if (!projectId || !Number.isInteger(envId)) { setError('Invalid environment.'); setLoading(false); return; }
+    let cancelled = false;
     Promise.all([getEnvironments(projectId), getEnvironmentConfiguration(projectId, envId)])
       .then(([environments, configuration]) => {
+        if (cancelled) return;
         const found = environments.find(e => e.id === envId);
         if (!found) throw new Error('Environment not found.');
         setEnvironment(found);
@@ -50,8 +53,13 @@ export default function EnvironmentConfiguration() {
           ? configuration.secureValues.map(item => ({ id: crypto.randomUUID(), key: item.key, value: '', isSet: true, revealed: false }))
           : [newSecretRow()]);
       })
-      .catch(err => setError(err instanceof Error ? err.message : 'Unable to load environment configuration.'))
-      .finally(() => setLoading(false));
+      .catch(err => {
+        if (!cancelled) setError(err instanceof Error ? err.message : 'Unable to load environment configuration.');
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => { cancelled = true; };
   }, [projectId, envId]);
 
   function updateConfigRow(rowId: string, patch: Partial<Row>) {
@@ -101,6 +109,7 @@ export default function EnvironmentConfiguration() {
       setSecretRows(saved.secureValues.length
         ? saved.secureValues.map(item => ({ id: crypto.randomUUID(), key: item.key, value: '', isSet: true, revealed: false }))
         : [newSecretRow()]);
+      setSaveCount(c => c + 1);
       setNotice('Configuration saved.');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to save environment configuration.');
@@ -142,7 +151,7 @@ export default function EnvironmentConfiguration() {
         </div>
       )}
       {notice && (
-        <div className="flex items-center gap-2 text-sm text-blue-600 dark:text-[#3b82f6] mt-5" data-testid="configuration-notice">
+        <div className="flex items-center gap-2 text-sm text-blue-600 dark:text-[#3b82f6] mt-5" data-testid="configuration-notice" data-save-count={saveCount}>
           <CheckCircle2 className="w-4 h-4 flex-shrink-0" /><p>{notice}</p>
         </div>
       )}

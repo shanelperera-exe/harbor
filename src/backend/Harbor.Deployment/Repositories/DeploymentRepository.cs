@@ -44,7 +44,8 @@ public class DeploymentRepository(
         await using var command = connection.CreateCommand();
         command.CommandText = @"
             SELECT d.""Id"", d.""PublicId"", d.""ServiceId"", d.""OwnerId"", d.""Environment"", d.""Version"", d.""CommitSha"", d.""Status"", d.""StartedAt"", d.""CompletedAt"", d.""FailureReason"", d.""WorkflowFile"", d.""WorkflowRef"", d.""TriggerError"", d.""WorkflowRunId"", d.""WorkflowRunUrl"",
-                   COALESCE(d.""ProjectName"", sc.""ProjectName"") AS ""ProjectName"", COALESCE(d.""ServiceName"", sc.""ServiceName"") AS ""ServiceName"", sc.""ServiceType"" AS ""ServiceType"", COALESCE(d.""OwnerName"", sc.""OwnerName"") AS ""UserName"", d.""CommitMessage"", d.""DeploymentUrl""
+                   COALESCE(d.""ProjectName"", sc.""ProjectName"") AS ""ProjectName"", COALESCE(d.""ServiceName"", sc.""ServiceName"") AS ""ServiceName"", sc.""ServiceType"" AS ""ServiceType"", COALESCE(d.""OwnerName"", sc.""OwnerName"") AS ""UserName"", d.""CommitMessage"", d.""DeploymentUrl"",
+                   COALESCE(d.""ProjectId"", sc.""ProjectId"") AS ""ProjectId""
             FROM ""Deployments"" d
             LEFT JOIN ""ServiceCatalogCache"" sc ON d.""ServiceId"" = sc.""ServiceId""
             WHERE (@isAdmin = TRUE OR COALESCE(sc.""OwnerId"", d.""OwnerId"") = @ownerId)
@@ -85,17 +86,18 @@ public class DeploymentRepository(
                 ServiceType = reader.IsDBNull(18) ? null : reader.GetString(18),
                 UserName = reader.IsDBNull(19) ? null : reader.GetString(19),
                 CommitMessage = reader.IsDBNull(20) ? null : reader.GetString(20),
-                DeploymentUrl = reader.IsDBNull(21) ? null : reader.GetString(21)
+                DeploymentUrl = reader.IsDBNull(21) ? null : reader.GetString(21),
+                ProjectId = reader.IsDBNull(22) ? null : reader.GetInt32(22)
             };
             result.Add(entity);
         }
 
-        if (projectServiceClient is not null && result.Any(e => string.IsNullOrWhiteSpace(e.ProjectName) || string.IsNullOrWhiteSpace(e.ServiceName)))
+        if (projectServiceClient is not null && result.Any(e => !e.ProjectId.HasValue || string.IsNullOrWhiteSpace(e.ProjectName) || string.IsNullOrWhiteSpace(e.ServiceName)))
         {
             var cache = new Dictionary<int, ProjectServiceDetails?>();
             foreach (var entity in result)
             {
-                if (!string.IsNullOrWhiteSpace(entity.ProjectName) && !string.IsNullOrWhiteSpace(entity.ServiceName))
+                if (entity.ProjectId.HasValue && !string.IsNullOrWhiteSpace(entity.ProjectName) && !string.IsNullOrWhiteSpace(entity.ServiceName))
                     continue;
                 if (!cache.TryGetValue(entity.ServiceId, out var details))
                 {
@@ -104,6 +106,7 @@ public class DeploymentRepository(
                 }
                 if (details is not null)
                 {
+                    if (!entity.ProjectId.HasValue) entity.ProjectId = details.ProjectId;
                     if (string.IsNullOrWhiteSpace(entity.ProjectName)) entity.ProjectName = details.ProjectName;
                     if (string.IsNullOrWhiteSpace(entity.ServiceName)) entity.ServiceName = details.Name;
                     if (string.IsNullOrWhiteSpace(entity.ServiceType)) entity.ServiceType = details.Type;

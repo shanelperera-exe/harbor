@@ -111,3 +111,5 @@ app.MapReverseProxy();
 app.MapHarborObservability();
 
 await app.RunAsync();
+
+public partial class Program { }

@@ -14,6 +14,7 @@ public class DeploymentResponse
     public string PublicId { get; init; } = string.Empty;
     public string Hash { get; init; } = string.Empty;
     public int ServiceId { get; init; }
+    public int? ProjectId { get; init; }
     public string Environment { get; init; } = string.Empty;
     public string Version { get; init; } = string.Empty;
     public string? CommitSha { get; init; }

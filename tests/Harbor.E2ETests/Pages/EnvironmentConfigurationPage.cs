@@ -186,22 +186,52 @@ namespace Harbor.E2ETests.Pages
             ScrollToAndClick(SaveButton);
         }
 
-        /// <summary>Clicks Save and waits for the save to settle (button leaves its "Saving…" state).</summary>
+        /// <summary>Clicks Save and waits for the save request to complete with either a new notice or an error.</summary>
         public void SaveAndWait()
         {
+            var previousSaveCount = GetNoticeSaveCount();
             Save();
             _wait.Until(d =>
             {
                 try
                 {
                     var button = d.FindElement(By.CssSelector("form button[type='submit']"));
-                    return button.Enabled && !button.Text.Contains("Saving");
+                    if (!button.Enabled || button.Text.Contains("Saving"))
+                    {
+                        return false;
+                    }
+
+                    if (d.FindElements(By.CssSelector("[data-testid='configuration-error']")).Count > 0)
+                    {
+                        return true;
+                    }
+
+                    var notices = d.FindElements(By.CssSelector("[data-testid='configuration-notice']"));
+                    if (notices.Count == 0)
+                    {
+                        return false;
+                    }
+
+                    var countAttr = notices[0].GetAttribute("data-save-count");
+                    if (int.TryParse(countAttr, out var currentCount))
+                    {
+                        return currentCount > previousSaveCount;
+                    }
+
+                    return true;
                 }
                 catch (StaleElementReferenceException)
                 {
                     return false;
                 }
             });
+        }
+
+        private int GetNoticeSaveCount()
+        {
+            var notices = _driver.FindElements(By.CssSelector("[data-testid='configuration-notice']"));
+            if (notices.Count == 0) return 0;
+            return int.TryParse(notices[0].GetAttribute("data-save-count"), out var count) ? count : 0;
         }
 
         // ---------- Feedback ----------

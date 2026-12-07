@@ -41,11 +41,12 @@ namespace Harbor.E2ETests.Pages
             var optionsListTestId = $"{filterTestId}-options";
 
             IWebElement? option = null;
-            for (var attempt = 0; attempt < 3 && option == null; attempt++)
+            for (var attempt = 0; attempt < 5 && option == null; attempt++)
             {
                 if (!IsDropdownOpen(optionsListTestId))
                 {
-                    trigger.Click();
+                    trigger = _wait.Until(d => d.FindElement(By.CssSelector($"[data-testid='{filterTestId}']")));
+                    ((IJavaScriptExecutor)_driver).ExecuteScript("arguments[0].click();", trigger);
                 }
 
                 option = FindVisibleOptionOrNull(optionsListTestId, optionLabel, TimeSpan.FromSeconds(4));
@@ -122,36 +123,40 @@ namespace Harbor.E2ETests.Pages
         public void SetStartDate(string date) => SetDateInput("report-start-date", date);
         public void SetEndDate(string date) => SetDateInput("report-end-date", date);
 
-        // Used for validation testing where client-side React state must be updated
-        public void SetStartDateForValidation(string date) => SetDateInputWithSendKeys("report-start-date", date);
-        public void SetEndDateForValidation(string date) => SetDateInputWithSendKeys("report-end-date", date);
+        // Used for validation testing where client-side React state must be updated.
+        // Uses the same locale-independent React native value setter as SetDateInput so
+        // Chrome's locale-specific <input type="date"> keyboard format never corrupts the date.
+        public void SetStartDateForValidation(string date) => SetDateInput("report-start-date", date);
+        public void SetEndDateForValidation(string date) => SetDateInput("report-end-date", date);
 
         private void SetDateInput(string testId, string date)
         {
             var input = _wait.Until(d => d.FindElement(By.CssSelector($"[data-testid='{testId}']")));
 
-            // Use native value setter to properly update React controlled component
+            // Reset React's internal _valueTracker and apply the native value setter so
+            // React's controlled onChange handler always receives the new ISO yyyy-MM-dd date.
             ((IJavaScriptExecutor)_driver).ExecuteScript(
                 "var input = arguments[0]; var date = arguments[1]; " +
+                "var lastValue = input.value; " +
                 "var nativeSetter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set; " +
                 "nativeSetter.call(input, date); " +
-                "var inputEvent = new Event('input', { bubbles: true, composed: true, cancelable: true }); " +
-                "input.dispatchEvent(inputEvent); " +
-                "var changeEvent = new Event('change', { bubbles: true, composed: true, cancelable: true }); " +
-                "input.dispatchEvent(changeEvent); " +
-                "var blurEvent = new Event('blur', { bubbles: true, composed: true }); " +
-                "input.dispatchEvent(blurEvent);",
+                "var tracker = input._valueTracker; " +
+                "if (tracker) { tracker.setValue(lastValue === date ? '' : lastValue); } " +
+                "input.dispatchEvent(new Event('input', { bubbles: true, composed: true, cancelable: true })); " +
+                "input.dispatchEvent(new Event('change', { bubbles: true, composed: true, cancelable: true })); " +
+                "input.dispatchEvent(new Event('blur', { bubbles: true, composed: true }));",
                 input, date);
-            System.Threading.Thread.Sleep(100);
-        }
-
-        private void SetDateInputWithSendKeys(string testId, string date)
-        {
-            var input = _wait.Until(d => d.FindElement(By.CssSelector($"[data-testid='{testId}']")));
-            input.Clear();
-            input.SendKeys(date);
-            input.SendKeys(OpenQA.Selenium.Keys.Tab);
-            System.Threading.Thread.Sleep(100);
+            _wait.Until(d =>
+            {
+                try
+                {
+                    return d.FindElement(By.CssSelector($"[data-testid='{testId}']")).GetAttribute("value") == date;
+                }
+                catch (StaleElementReferenceException)
+                {
+                    return false;
+                }
+            });
         }
 
         public void ClickGenerate()

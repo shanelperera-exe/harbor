@@ -138,28 +138,18 @@ namespace Harbor.E2ETests.Tests
             deploymentsPage.NavigateTo();
             deploymentsPage.FilterByStatus("Failed");
 
-            // Click first failed deployment
-            var firstRow = deploymentsPage.GetRows().First();
-            firstRow.Click();
-
-            var wait = new WebDriverWait(Driver, TimeSpan.FromSeconds(20));
-            wait.Until(d => d.Url.Contains("/deployments/"));
+            // Open the seeded failed deployment (version 2.1.0) that has both FailureReason and 4 populated logs
+            deploymentsPage.OpenForVersion("2.1.0");
 
             var detailsPage = new DeploymentDetailsPage(Driver);
             detailsPage.WaitUntilLoaded();
 
-            // Failure reason may or may not be present depending on which failed deployment was clicked
-            // (test data has 2 failed deployments with failure reason, 1 without)
             var failureReason = detailsPage.GetFailureReason();
-            if (failureReason != null)
-            {
-                Assert.That(failureReason, Does.Contain("GitHub Actions is not configured"));
-            }
-            // If null, that's also valid (we clicked the deployment without failure reason)
+            Assert.That(failureReason, Is.Not.Null, "Failed deployment should display its failure reason.");
+            Assert.That(failureReason, Does.Contain("GitHub Actions is not configured"));
 
             var logs = detailsPage.GetLogLines();
-            // Logs may be empty if deployment logs aren't populated for this deployment
-            Assert.That(logs, Is.Not.Null);
+            Assert.That(logs, Is.Not.Empty, "Populated failed deployment should display its execution logs.");
         }
 
         [Test]
@@ -171,12 +161,7 @@ namespace Harbor.E2ETests.Tests
             deploymentsPage.NavigateTo();
             deploymentsPage.FilterByStatus("Succeeded");
 
-            // Click first succeeded deployment
-            var firstRow = deploymentsPage.GetRows().First();
-            firstRow.Click();
-
-            var wait = new WebDriverWait(Driver, TimeSpan.FromSeconds(20));
-            wait.Until(d => d.Url.Contains("/deployments/"));
+            deploymentsPage.OpenFirstRow();
 
             var detailsPage = new DeploymentDetailsPage(Driver);
             detailsPage.WaitUntilLoaded();

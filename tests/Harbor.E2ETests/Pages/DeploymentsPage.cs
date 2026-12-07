@@ -115,48 +115,53 @@ namespace Harbor.E2ETests.Pages
             ((IJavaScriptExecutor)_driver).ExecuteScript("arguments[0].click();", option);
 
             _wait.Until(d => !IsOptionsPanelOpen());
-            System.Threading.Thread.Sleep(200);
+
+            // Wait for any in-flight fetch spinner to clear so we never read an empty DOM
+            // while Deployments.tsx has unmounted rows to show "Loading deployments…".
+            _wait.Until(d => d.FindElements(By.CssSelector("[data-testid='deployments-loading']")).Count == 0);
 
             if (string.IsNullOrEmpty(status))
             {
-                // "All statuses" has no single status to assert on - just wait for rows to land.
-                _wait.Until(d => d.FindElements(By.CssSelector("[data-testid='deployment-row']")).Count > 0);
+                // "All statuses" has no single status to assert on - wait for rows or empty state.
+                _wait.Until(d =>
+                    d.FindElements(By.CssSelector("[data-testid='deployments-loading']")).Count == 0 &&
+                    (d.FindElements(By.CssSelector("[data-testid='deployment-row']")).Count > 0 ||
+                     d.FindElements(By.CssSelector("[data-testid='deployments-empty']")).Count > 0));
                 return;
             }
 
             var expected = ExpectedBadgeLabel(status);
 
-            // Block until the refetch has actually landed and either:
-            // - every visible row matches the expected status, OR
-            // - no rows are present (empty result)
+            // Wait until loading has finished AND either:
+            // - the explicit empty state is rendered (0 matching deployments), OR
+            // - rows are rendered, every visible row matches the expected status, AND pagination reset to page 1.
             _wait.Until(d =>
             {
-                var statuses = GetVisibleStatuses();
-                // If rows exist, they must all match. If no rows, that's valid for empty results.
-                return statuses.Count == 0 || statuses.All(s => s == expected);
-            });
-
-            // Wait for pagination to reset to first page (filter change should reset pagination)
-            // OR for empty result (no rows) - in which case pagination might not exist
-            _wait.Until(d =>
-            {
-                var rows = d.FindElements(By.CssSelector("[data-testid='deployment-row']"));
-                if (rows.Count == 0)
+                if (d.FindElements(By.CssSelector("[data-testid='deployments-loading']")).Count > 0)
                 {
-                    return true; // Empty result - no pagination needed
+                    return false;
                 }
+
+                if (d.FindElements(By.CssSelector("[data-testid='deployments-empty']")).Count > 0)
+                {
+                    return true;
+                }
+
+                var statuses = GetVisibleStatuses();
+                if (statuses.Count == 0 || !statuses.All(s => s == expected))
+                {
+                    return false;
+                }
+
                 try
                 {
                     return ReadPageLabel().Replace(",", "").Contains("Showing 1 to ");
                 }
                 catch (NoSuchElementException)
                 {
-                    return false; // Pagination element not yet rendered
+                    return false;
                 }
             });
-
-            // Additional small wait to ensure React rendering is complete
-            System.Threading.Thread.Sleep(200);
         }
 
         /// <summary>
@@ -271,7 +276,16 @@ namespace Harbor.E2ETests.Pages
 
         public void ClickNext() => ClickPageButton(By.CssSelector("[data-testid='next-page-button']"));
 
-        public void ClickPrevious() => ClickPageButton(By.CssSelector("[data-testid='prev-page-button']"));
+        public void ClickPrevious() => ClickPageButton(By.CssSelector("[data-testid='previous-page-button']"));
+
+        public void OpenFirstRow()
+        {
+            var row = GetRows().First();
+            ((IJavaScriptExecutor)_driver).ExecuteScript("arguments[0].scrollIntoView({block:'center'});", row);
+            _wait.Until(d => row.Displayed && row.Enabled);
+            row.Click();
+            _wait.Until(d => d.Url.Contains("/deployments/"));
+        }
 
         private void ClickPageButton(By locator)
         {

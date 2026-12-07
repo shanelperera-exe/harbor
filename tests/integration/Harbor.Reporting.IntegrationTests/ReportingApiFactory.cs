@@ -1,14 +1,18 @@
 using System.Text;
-using Harbor.Reporting.Data;
-using Harbor.Reporting.Repositories;
+using Harbor.Reporting.Messaging;
+using Harbor.Reporting.Models;
+using Harbor.Reporting.Services;
+using Harbor.Reporting.Workers;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Hosting;
 using Microsoft.IdentityModel.Tokens;
-
-using Xunit;
+using Npgsql;
+using Testcontainers.PostgreSql;
 
 namespace Harbor.Reporting.IntegrationTests;
 
@@ -18,94 +22,40 @@ public class ReportingApiFactory : WebApplicationFactory<Program>, IAsyncLifetim
     public const string JwtIssuer = "harbor-auth-test";
     public const string JwtAudience = "harbor-web-test";
 
-    public static string TestConnectionString =>
-        Environment.GetEnvironmentVariable("HarborDb") ??
-        $"Host={Environment.GetEnvironmentVariable("POSTGRES_SERVER") ?? "localhost"};" +
-        $"Port={Environment.GetEnvironmentVariable("POSTGRES_PORT") ?? "5433"};" +
-        $"Database={Environment.GetEnvironmentVariable("POSTGRES_DATABASE") ?? "harbor_reporting"};" +
-        $"Username={Environment.GetEnvironmentVariable("POSTGRES_USER") ?? "harboruser"};" +
-        $"Password={Environment.GetEnvironmentVariable("POSTGRES_PASSWORD") ?? "harbor@1234"};" +
-        $"Trust Server Certificate=true;";
+    private readonly PostgreSqlContainer _db = new PostgreSqlBuilder()
+        .WithImage("postgres:16-alpine")
+        .WithDatabase("harbor_reporting_test")
+        .WithUsername("harbor_test")
+        .WithPassword("harbor_test")
+        .Build();
+
+    public string ConnectionString => _db.GetConnectionString();
 
     public async Task InitializeAsync()
     {
-        try
-        {
-            await using var conn = new Npgsql.NpgsqlConnection(TestConnectionString);
-            await conn.OpenAsync();
+        await _db.StartAsync();
 
-            await using var setup = new Npgsql.NpgsqlCommand("""
-                CREATE TABLE IF NOT EXISTS "Users" (
-                    "Id" SERIAL PRIMARY KEY,
-                    "PublicId" VARCHAR(50) DEFAULT 'usr-test',
-                    "Username" VARCHAR(100) NOT NULL,
-                    "Email" VARCHAR(200),
-                    "PasswordHash" VARCHAR(255) NOT NULL DEFAULT 'test-hash',
-                    "Role" VARCHAR(50) NOT NULL DEFAULT 'User'
-                );
-                CREATE TABLE IF NOT EXISTS "Projects" (
-                    "Id" SERIAL PRIMARY KEY,
-                    "PublicId" VARCHAR(50),
-                    "Name" VARCHAR(100) NOT NULL,
-                    "OwnerId" INTEGER NOT NULL
-                );
-                CREATE TABLE IF NOT EXISTS "Services" (
-                    "Id" SERIAL PRIMARY KEY,
-                    "PublicId" VARCHAR(50),
-                    "ProjectId" INTEGER,
-                    "Name" VARCHAR(100) NOT NULL,
-                    "Type" VARCHAR(50) NOT NULL DEFAULT 'Backend'
-                );
-                CREATE TABLE IF NOT EXISTS "Deployments" (
-                    "Id" SERIAL PRIMARY KEY,
-                    "PublicId" VARCHAR(50),
-                    "ServiceId" INTEGER,
-                    "OwnerId" INTEGER,
-                    "Environment" VARCHAR(50),
-                    "Version" VARCHAR(50),
-                    "CommitSha" VARCHAR(100),
-                    "CommitMessage" TEXT,
-                    "Status" VARCHAR(50),
-                    "StartedAt" TIMESTAMPTZ NOT NULL DEFAULT now(),
-                    "CompletedAt" TIMESTAMPTZ,
-                    "FailureReason" TEXT
-                );
+        await using var conn = new NpgsqlConnection(ConnectionString);
+        await conn.OpenAsync();
 
-                CREATE TABLE IF NOT EXISTS "AuditLogs" (
-                    "Id" SERIAL PRIMARY KEY,
-                    "Timestamp" TIMESTAMPTZ NOT NULL DEFAULT now(),
-                    "Actor" VARCHAR(100) NOT NULL,
-                    "Action" VARCHAR(100) NOT NULL,
-                    "Target" VARCHAR(100) NOT NULL,
-                    "IpAddress" VARCHAR(50) NOT NULL,
-                    "Severity" VARCHAR(50) NOT NULL,
-                    "Details" TEXT
-                );
+        await using var setup = new NpgsqlCommand("""
+            CREATE TABLE IF NOT EXISTS "AuditLogs" (
+                "Id" SERIAL PRIMARY KEY,
+                "Timestamp" TIMESTAMPTZ NOT NULL DEFAULT now(),
+                "Actor" VARCHAR(100) NOT NULL,
+                "Action" VARCHAR(100) NOT NULL,
+                "Target" VARCHAR(100) NOT NULL,
+                "IpAddress" VARCHAR(50) NOT NULL,
+                "Severity" VARCHAR(50) NOT NULL,
+                "Details" TEXT
+            );
             """, conn);
-            await setup.ExecuteNonQueryAsync();
-        }
-        catch
-        {
-            // If postgres is not reachable at initialization, let Program.cs proceed
-        }
+        await setup.ExecuteNonQueryAsync();
     }
 
-    public new Task DisposeAsync() => Task.CompletedTask;
-
-    static ReportingApiFactory()
+    public new async Task DisposeAsync()
     {
-        try
-        {
-            DotNetEnv.Env.TraversePath().Load();
-        }
-        catch
-        {
-            // Ignore if .env is missing or unreadable
-        }
-
-        Environment.SetEnvironmentVariable("JWT_SECRET", JwtSecret);
-        Environment.SetEnvironmentVariable("JWT_ISSUER", JwtIssuer);
-        Environment.SetEnvironmentVariable("JWT_AUDIENCE", JwtAudience);
+        await _db.DisposeAsync();
     }
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
@@ -119,7 +69,7 @@ public class ReportingApiFactory : WebApplicationFactory<Program>, IAsyncLifetim
                 ["JWT_SECRET"] = JwtSecret,
                 ["JWT_ISSUER"] = JwtIssuer,
                 ["JWT_AUDIENCE"] = JwtAudience,
-                ["ConnectionStrings:HarborDb"] = TestConnectionString,
+                ["ConnectionStrings:HarborDb"] = ConnectionString,
                 ["DisableHttpsRedirection"] = "true"
             });
         });
@@ -139,6 +89,39 @@ public class ReportingApiFactory : WebApplicationFactory<Program>, IAsyncLifetim
                     IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(JwtSecret))
                 };
             });
+
+            // Avoid outbound HTTP / Kafka connections during isolated integration tests.
+            services.RemoveAll<IDeploymentReportFallbackClient>();
+            services.AddSingleton<IDeploymentReportFallbackClient, NullDeploymentReportFallbackClient>();
+
+            var backgroundTypes = new HashSet<Type>
+            {
+                typeof(ReportingDeploymentEventConsumer),
+                typeof(ReportingDomainEventConsumer),
+                typeof(NativeLogPollerWorker)
+            };
+            var toRemove = services
+                .Where(d => d.ServiceType == typeof(IHostedService) &&
+                            d.ImplementationType != null &&
+                            backgroundTypes.Contains(d.ImplementationType))
+                .ToList();
+            foreach (var descriptor in toRemove)
+            {
+                services.Remove(descriptor);
+            }
         });
+    }
+
+    private sealed class NullDeploymentReportFallbackClient : IDeploymentReportFallbackClient
+    {
+        public Task<IReadOnlyList<DeploymentReportEntity>> GetReportRowsAsync(
+            int userId,
+            bool isAdmin,
+            string? projectId,
+            string? environment,
+            string? status,
+            DateTime? startDate,
+            DateTime? endDate) =>
+            Task.FromResult<IReadOnlyList<DeploymentReportEntity>>(Array.Empty<DeploymentReportEntity>());
     }
 }

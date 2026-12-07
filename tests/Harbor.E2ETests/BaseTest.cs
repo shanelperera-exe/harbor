@@ -12,6 +12,7 @@ namespace Harbor.E2ETests
         public virtual void Setup()
         {
             var options = new ChromeOptions();
+            options.PageLoadStrategy = PageLoadStrategy.Eager;
             options.AddArgument("--headless");
             options.AddArgument("--disable-gpu");
             options.AddArgument("--no-sandbox");
@@ -19,12 +20,12 @@ namespace Harbor.E2ETests
             options.AddArgument("--window-size=1920,1080");
             options.AddArgument("--disable-web-security");
             options.AddArgument("--disable-features=VizDisplayCompositor");
-            options.AddArgument("--remote-debugging-port=9222");
+            options.AddArgument("--remote-debugging-port=0");
             // Enable browser logging
             options.SetLoggingPreference(LogType.Browser, LogLevel.All);
 
             Driver = new ChromeDriver(options);
-            Driver.Manage().Window.Maximize();
+            Driver.Manage().Window.Size = new System.Drawing.Size(1920, 1080);
         }
 
         [TearDown]
@@ -32,8 +33,14 @@ namespace Harbor.E2ETests
         {
             if (Driver != null)
             {
-                Driver.Quit();
-                Driver.Dispose();
+                try
+                {
+                    Driver.Quit();
+                }
+                finally
+                {
+                    Driver.Dispose();
+                }
             }
         }
     }

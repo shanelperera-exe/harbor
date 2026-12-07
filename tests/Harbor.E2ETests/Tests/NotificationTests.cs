@@ -259,7 +259,7 @@ namespace Harbor.E2ETests.Tests
             {
                 // Use JavaScript click to avoid interception
                 ((IJavaScriptExecutor)Driver).ExecuteScript("arguments[0].click();", viewAllLink[0]);
-                System.Threading.Thread.Sleep(2000);
+                wait.Until(d => d.Url.Contains("/deployments"));
                 Assert.That(Driver.Url, Does.Contain("/deployments"));
             }
         }
@@ -288,11 +288,11 @@ namespace Harbor.E2ETests.Tests
 
             _notificationPage.OpenPanel();
 
-            // Mark all as read if button is visible
+            // Mark all as read if button is visible and wait for the API update to settle
             if (_notificationPage.IsMarkAllReadVisible())
             {
                 _notificationPage.ClickMarkAllRead();
-                System.Threading.Thread.Sleep(500);
+                wait.Until(_ => !_notificationPage.IsMarkAllReadVisible());
             }
 
             _notificationPage.ClosePanelByClickingOutside();

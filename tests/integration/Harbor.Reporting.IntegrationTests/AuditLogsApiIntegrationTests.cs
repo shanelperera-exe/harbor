@@ -3,7 +3,6 @@ using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using Harbor.Reporting.DTOs;
 using Npgsql;
-using Xunit;
 
 namespace Harbor.Reporting.IntegrationTests;
 
@@ -21,23 +20,16 @@ public class AuditLogsApiIntegrationTests : IClassFixture<ReportingApiFactory>, 
 
     public async Task InitializeAsync()
     {
-        try
-        {
-            await using var conn = new NpgsqlConnection(ReportingApiFactory.TestConnectionString);
-            await conn.OpenAsync();
+        await using var conn = new NpgsqlConnection(_factory.ConnectionString);
+        await conn.OpenAsync();
 
-            await using var cleanCmd = new NpgsqlCommand(@"
-                TRUNCATE TABLE ""AuditLogs"" CASCADE;
-                INSERT INTO ""AuditLogs"" (""Timestamp"", ""Actor"", ""Action"", ""Target"", ""IpAddress"", ""Severity"", ""Details"") VALUES
-                (now(), 'admin', 'Login', 'User:1', '127.0.0.1', 'Info', 'Successful admin login'),
-                (now(), 'admin', 'Deploy', 'Service:10', '127.0.0.1', 'Warning', NULL);
-            ", conn);
-            await cleanCmd.ExecuteNonQueryAsync();
-        }
-        catch
-        {
-            // If postgres not reachable in this container run, tests will gracefully handle
-        }
+        await using var cleanCmd = new NpgsqlCommand("""
+            TRUNCATE TABLE "AuditLogs" CASCADE;
+            INSERT INTO "AuditLogs" ("Timestamp", "Actor", "Action", "Target", "IpAddress", "Severity", "Details") VALUES
+            (now(), 'admin', 'Login', 'User:1', '127.0.0.1', 'Info', 'Successful admin login'),
+            (now(), 'admin', 'Deploy', 'Service:10', '127.0.0.1', 'Warning', NULL);
+            """, conn);
+        await cleanCmd.ExecuteNonQueryAsync();
     }
 
     public Task DisposeAsync() => Task.CompletedTask;

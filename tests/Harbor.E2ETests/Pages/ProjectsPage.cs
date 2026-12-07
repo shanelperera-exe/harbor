@@ -14,7 +14,7 @@ namespace Harbor.E2ETests.Pages
             _wait = new WebDriverWait(driver, TimeSpan.FromSeconds(20));
         }
 
-        private IWebElement NewProjectLink => _wait.Until(d => d.FindElement(By.CssSelector("[data-testid='new-project-link']")));
+        private IWebElement NewProjectLink => _wait.Until(d => d.FindElement(By.CssSelector("[data-testid='new-project-btn-header']")));
 
         public void NavigateTo()
         {
@@ -51,17 +51,21 @@ namespace Harbor.E2ETests.Pages
         public void ClickEnvironmentsFor(string name)
         {
             var card = GetProjectCards().First(c => GetCardName(c) == name);
-            card.FindElement(By.CssSelector("[data-testid='project-environments-link']")).Click();
+            var link = card.FindElement(By.CssSelector("[data-testid='project-environments-link']"));
+            ((IJavaScriptExecutor)_driver).ExecuteScript("arguments[0].scrollIntoView({block:'center'});", link);
+            link.Click();
         }
 
         /// <summary>
         /// Opens a project's settings page. Projects are no longer edited at /projects/{id}/edit -
         /// the settings gear on the card navigates to /projects/{id}/settings.
+        /// Uses a JS click because the settings icon is styled with opacity-0 until card hover.
         /// </summary>
         public void ClickSettingsFor(string name)
         {
             var card = GetProjectCards().First(c => GetCardName(c) == name);
-            card.FindElement(By.CssSelector("[data-testid='project-settings-button']")).Click();
+            var settingsButton = card.FindElement(By.CssSelector("[data-testid='project-settings-button']"));
+            ((IJavaScriptExecutor)_driver).ExecuteScript("arguments[0].scrollIntoView({block:'center'}); arguments[0].click();", settingsButton);
         }
     }
 }

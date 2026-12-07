@@ -30,7 +30,7 @@ namespace Harbor.E2ETests.Pages
             {
                 return NotificationBellButton.Displayed;
             }
-            catch (NoSuchElementException)
+            catch (WebDriverException)
             {
                 return false;
             }
@@ -75,9 +75,10 @@ namespace Harbor.E2ETests.Pages
         {
             try
             {
-                return NotificationPanel.Displayed;
+                var panels = _driver.FindElements(By.CssSelector("[data-testid='notification-panel']"));
+                return panels.Count > 0 && panels[0].Displayed;
             }
-            catch (NoSuchElementException)
+            catch (StaleElementReferenceException)
             {
                 return false;
             }

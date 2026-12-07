@@ -40,6 +40,10 @@ jobs:
         working-directory: src/frontend
         run: npm run build
 
+      - name: Run frontend tests
+        working-directory: src/frontend
+        run: npm test
+
   # Job 2 — Build backend
   build-backend:
     name: Build Backend
